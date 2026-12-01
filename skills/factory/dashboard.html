@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software Factory</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #e3e3de;
+    --pass: #1f8a4c; --pass-bg: #e3f4ea; --changes: #b5650d; --changes-bg: #fbeedc;
+    --pending: #8a8a84; --pending-bg: #eeeeea; --human: #c2362f; --human-bg: #fbe5e3;
+    --merged: #3b5bdb; --accent: #1c1c1a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9a9a93; --line: #2e2e2b;
+      --pass: #5cc98a; --pass-bg: #18301f; --changes: #f0a650; --changes-bg: #33260f;
+      --pending: #8a8a84; --pending-bg: #262624; --human: #f2736b; --human-bg: #3a1a18;
+      --merged: #8ea4ff; --accent: #ecebe6;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 18px 20px 6px; }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
+  header .meta { color: var(--muted); font-size: 12px; }
+  .board { display: grid; grid-template-columns: repeat(6, minmax(190px, 1fr)); gap: 12px;
+    padding: 12px 20px 24px; overflow-x: auto; }
+  .col h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+    margin: 0 0 8px; display: flex; justify-content: space-between; }
+  .col .stack { display: flex; flex-direction: column; gap: 8px; min-height: 60px;
+    border-radius: 10px; padding: 6px; background: color-mix(in srgb, var(--line) 35%, transparent); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+    cursor: pointer; transition: border-color .15s, transform .15s; }
+  .card:hover { border-color: var(--muted); transform: translateY(-1px); }
+  .card .id { font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--muted); }
+  .card .title { font-weight: 600; margin: 2px 0 6px; }
+  .card .note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .card.human { border-color: var(--human); background: var(--human-bg); box-shadow: 0 0 0 2px var(--human-bg); }
+  .card.human .note { color: var(--human); }
+  .card.merged { opacity: .75; }
+  .round { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--pending-bg); color: var(--pending); }
+  .chip.PASS { background: var(--pass-bg); color: var(--pass); }
+  .chip.CHANGES { background: var(--changes-bg); color: var(--changes); }
+  .badge { font-size: 11px; font-weight: 600; }
+  .badge.APPROVE { color: var(--pass); } .badge.ESCALATE { color: var(--human); }
+  .empty { color: var(--muted); font-size: 12px; padding: 8px; }
+  aside { position: fixed; top: 0; right: 0; bottom: 0; width: min(720px, 100%); background: var(--panel);
+    border-left: 1px solid var(--line); transform: translateX(100%); transition: transform .2s;
+    display: flex; flex-direction: column; z-index: 2; }
+  aside.open { transform: none; }
+  aside .top { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  aside .top b { flex: 1; }
+  aside button { background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px;
+    padding: 3px 9px; cursor: pointer; font: inherit; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .tabs button.on { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+  .doc { padding: 4px 20px 40px; overflow: auto; flex: 1; }
+  .doc pre { background: var(--bg); padding: 10px; border-radius: 6px; overflow: auto; }
+  .doc code { font: 12.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .doc :not(pre) > code { background: var(--bg); padding: 1px 4px; border-radius: 4px; }
+  .doc h1 { font-size: 20px; } .doc h2 { font-size: 16px; margin-top: 22px; } .doc h3 { font-size: 14px; }
+  .verdict { display: inline-block; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+  .err { color: var(--human); padding: 20px; }
+  @media (max-width: 640px) { .board { grid-template-columns: 1fr; padding: 12px 16px; } header { padding: 16px 16px 4px; } }
+</style>
+</head>
+<body>
+<header><h1>Software Factory</h1><span class="meta" id="meta">loading board.json…</span></header>
+<main class="board" id="board"></main>
+<aside id="panel">
+  <div class="top"><b id="ptitle"></b><button id="close">Close</button></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="doc" id="doc"></div>
+</aside>
+<script>
+const STAGES = [
+  ["spec", "Spec"], ["build", "Build"], ["review", "Review"],
+  ["approve", "Approve"], ["needs-human", "Needs human"], ["merged", "Merged"]
+];
+const REVIEWERS = ["security", "ux", "ui", "code"];
+let jobs = [], openJob = null, openFile = null;
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function md(src) {
+  const out = [], lines = src.replace(/\r/g, "").split("\n");
+  let i = 0, list = null, para = [];
+  const inline = t => esc(t)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|\W)\*([^*]+)\*(?=\W|$)/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const flush = () => {
+    if (para.length) { out.push("<p>" + inline(para.join(" ")) + "</p>"); para = []; }
+    if (list) { out.push(`</${list}>`); list = null; }
+  };
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^```/.test(l)) {
+      flush(); const buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      out.push("<pre><code>" + esc(buf.join("\n")) + "</code></pre>"); i++; continue;
+    }
+    let m;
+    if ((m = l.match(/^(#{1,6})\s+(.*)/))) { flush(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
+    else if ((m = l.match(/^\s*(?:[-*]|(\d+)\.)\s+(.*)/))) {
+      if (para.length) { out.push("<p>" + inline(para.join(" ")) + "</p>"); para = []; }
+      const tag = m[1] ? "ol" : "ul";
+      if (list !== tag) { if (list) out.push(`</${list}>`); out.push(`<${tag}>`); list = tag; }
+      out.push("<li>" + inline(m[2]) + "</li>");
+    }
+    else if ((m = l.match(/^((?:VERDICT|GATE|HOLDOUT):\s*(PASS|CHANGES|FAIL)|APPROVE|ESCALATE)\s*$/))) {
+      flush(); const k = m[2] || m[1];
+      const cls = (k === "PASS" || k === "APPROVE") ? "PASS" : "CHANGES";
+      out.push(`<p><span class="verdict chip ${cls}">${esc(m[1])}</span></p>`);
+    }
+    else if (!l.trim()) flush();
+    else { if (list) { out.push(`</${list}>`); list = null; } para.push(l.trim()); }
+    i++;
+  }
+  flush();
+  return out.join("\n");
+}
+
+function files(job) {
+  const f = ["spec.md", "build.md"];
+  for (let r = 1; r <= (job.round || 0); r++) {
+    f.push(`round-${r}/human-note.md`, `round-${r}/gate.md`);
+    REVIEWERS.forEach(n => f.push(`round-${r}/review-${n}.md`));
+    f.push(`round-${r}/holdout.md`);
+  }
+  f.push("decision.md");
+  return f;
+}
+
+function card(job) {
+  const human = job.stage === "needs-human" || job.stage === "failed";
+  // gate, the four reviews, then holdout (only when the repo has scenarios); FAIL shows like CHANGES
+  const chip = (name, v) => { v = v || "pending";
+    return `<span class="chip ${esc(v === "FAIL" ? "CHANGES" : v)}" title="${esc(name)}: ${esc(v)}">${esc(name)}</span>`; };
+  const chips = job.round
+    ? `<div class="round">round ${job.round}</div><div class="chips">` +
+      (job.gate ? chip("gate", job.gate) : "") +
+      REVIEWERS.map(r => chip(r, (job.reviews || {})[r])).join("") +
+      (job.holdout ? chip("holdout", job.holdout) : "") + "</div>"
+    : "";
+  const decision = job.decision ? ` · <span class="badge ${esc(job.decision)}">${esc(job.decision)}</span>` : "";
+  return `<div class="card ${human ? "human" : ""} ${job.stage === "merged" ? "merged" : ""}" data-id="${esc(job.id)}">
+    <div class="id">${esc(job.id)}${decision}</div>
+    <div class="title">${esc(job.title || job.id)}</div>
+    ${chips}
+    ${job.note ? `<div class="note">${esc(job.note)}</div>` : ""}
+  </div>`;
+}
+
+function render() {
+  const el = document.getElementById("board");
+  el.innerHTML = STAGES.map(([key, label]) => {
+    const here = jobs.filter(j => key === "needs-human" ? (j.stage === key || j.stage === "failed") : j.stage === key);
+    return `<section class="col"><h2><span>${label}</span><span>${here.length || ""}</span></h2>
+      <div class="stack">${here.map(card).join("") || '<div class="empty">—</div>'}</div></section>`;
+  }).join("");
+  el.querySelectorAll(".card").forEach(c => c.onclick = () => open(c.dataset.id));
+}
+
+async function poll() {
+  try {
+    const r = await fetch("board.json?t=" + Date.now());
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    jobs = (data.jobs || []).slice().reverse();
+    document.getElementById("meta").textContent =
+      `${jobs.length} job${jobs.length === 1 ? "" : "s"} · updated ${new Date().toLocaleTimeString()}`;
+    render();
+    if (openJob) { const j = jobs.find(x => x.id === openJob); if (j) tabs(j); }
+  } catch (e) {
+    document.getElementById("meta").textContent =
+      "cannot read board.json — serve this folder: python -m http.server 8000";
+  }
+}
+
+async function tabs(job) {
+  const present = [];
+  await Promise.all(files(job).map(async f => {
+    const r = await fetch(`jobs/${job.id}/${f}?t=${Date.now()}`, { method: "HEAD" }).catch(() => null);
+    if (r && r.ok) present.push(f);
+  }));
+  const order = files(job);
+  present.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const t = document.getElementById("tabs");
+  const html = present.map(f => `<button data-f="${esc(f)}" class="${f === openFile ? "on" : ""}">${esc(f)}</button>`).join("")
+    || '<span class="empty">no files yet</span>';
+  if (t.innerHTML !== html) {
+    t.innerHTML = html;
+    t.querySelectorAll("button").forEach(b => b.onclick = () => show(job, b.dataset.f));
+  }
+  if (!openFile && present.length) show(job, present[0]);
+}
+
+async function show(job, f) {
+  openFile = f;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.f === f));
+  const d = document.getElementById("doc");
+  try {
+    const r = await fetch(`jobs/${job.id}/${f}?t=${Date.now()}`);
+    d.innerHTML = r.ok ? md(await r.text()) : `<div class="err">${esc(f)} not found</div>`;
+  } catch { d.innerHTML = `<div class="err">could not load ${esc(f)}</div>`; }
+}
+
+function open(id) {
+  const job = jobs.find(j => j.id === id); if (!job) return;
+  openJob = id; openFile = null;
+  document.getElementById("ptitle").textContent = `${job.id} — ${job.title || ""}`;
+  document.getElementById("doc").innerHTML = "";
+  document.getElementById("tabs").innerHTML = "";
+  document.getElementById("panel").classList.add("open");
+  tabs(job);
+}
+
+document.getElementById("close").onclick = () => {
+  openJob = null; openFile = null; document.getElementById("panel").classList.remove("open");
+};
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("close").click(); });
+
+poll();
+setInterval(poll, 2000);
+</script>
+</body>
+</html>

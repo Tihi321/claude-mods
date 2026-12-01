@@ -4,8 +4,8 @@
 //   ~/.claude/mods/                  settings-hooks/ plus config.json, built from the shipped config, then
 //                                    settings-hooks/config.local.json (machine values, git-ignored), then
 //                                    your existing ~/.claude/mods/config.json values, which win
-//   ~/.claude/skills/<name>/         every folder under skills/ (/replay-ticket, /director)
-//   ~/.claude/agents/<name>.md       every file under agents/ (the director's roles)
+//   ~/.claude/skills/<name>/         every folder under skills/ (/replay-ticket, /director, /factory, /implement, ...)
+//   ~/.claude/agents/<name>.md       every file under agents/ (director, factory and implementer roles)
 //   ~/.claude/settings.json          hooks + statusLine merged in (backup written first)
 //   plugin mods                      this folder is added as the "tihi-mods" marketplace and every plugin
 //                                    in plugins/ is installed with `claude plugin install` (user scope)

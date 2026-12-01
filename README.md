@@ -4,7 +4,7 @@ Claude Code mods, packaged so any machine can install them with one command. The
 
 - **Plugin mods** (`plugins/`). Real Claude Code mods (function-hook plugins) that add bands above the prompt, status-line entries and tool hooks. This folder is a plugin marketplace named `tihi-mods`.
 - **Settings-hook mods** (`settings-hooks/`). Classic hook scripts and a status line, wired into `~/.claude/settings.json`.
-- **Skills and agents** (`skills/`, `agents/`). The `/replay-ticket`, `/director` and `/roadmap` skills, and the director's roles.
+- **Skills and agents** (`skills/`, `agents/`). The `/replay-ticket`, `/director`, `/roadmap`, `/factory`, `implement` and `test-discipline` skills, the director's roles, the factory's roles and the `implementer`.
 
 ## Install
 
@@ -39,7 +39,7 @@ The installer:
 - adds this clone as the `tihi-mods` marketplace and installs every plugin in `plugins/` for your user;
 - copies `settings-hooks/` to `~/.claude/mods/` and the skill to `~/.claude/skills/replay-ticket/`;
 - backs up `~/.claude/settings.json`, then merges in the hooks and the status line, leaving your other settings alone.
-- copies every folder under `skills/` to `~/.claude/skills/` (this includes `/director`) and every file under `agents/` to `~/.claude/agents/` (the director's four roles).
+- copies every folder under `skills/` to `~/.claude/skills/` (this includes `/director` and `/factory`) and every file under `agents/` to `~/.claude/agents/` (the director's four roles, the factory's nine roles and the `implementer`). Same-named files already there are overwritten; run `--dry-run` first if you edited them locally.
 
 Running it again updates in place without creating duplicates. An existing status line is kept unless you pass `--force-statusline`; the old one is saved and comes back on `--uninstall`.
 
@@ -103,6 +103,24 @@ The shipped `settings-hooks/config.json` is generic: no dev ports. Put machine-s
 - Per repo, the director writes `.claude/director/requests/REQ-<nnnn>-<slug>.md` through the scribe, and never commits them; the first time, it asks whether to add `.claude/director/` to `.gitignore`. An optional `.claude/director.md` profile names the repo's own departments, roles, dials (limits and ask-before rules), state locations and checks. The formats are in `skills/director/reference/`.
 
 To install only the skills and agents (no settings hooks, no `settings.json` change, no plugins), run `node install.js --skills-only`. Add `--dry-run` to see what it would copy, or `--uninstall` to remove only the skills and agent files this repo ships.
+
+## /implement
+
+`implement` runs an approved plan: it cuts a ticket branch, hands bounded slices to `implementer` children, reviews the diff and writes `changelog.md`, keeping `plan.md` front matter, `events.jsonl`, `attention.md` and `discoveries.md` in the ticket folder. The director uses it as its implementation department. It reads the test diff separately and sends back any removed, skipped or loosened assertion without a reason, and asks for a bug-fix test that fails on the old code. A failed verification is logged as `verify.failed` with a stable `data.fingerprint`, so the same bug in several tickets can be grouped (the software-factory dashboard does this).
+
+## /factory
+
+`/factory <feature>` runs one feature through a small software factory in the current repo: spec writer, builder, a deterministic gate, four parallel reviewers (security, UX, UI design, code) and an approver, with state in `factory/` (git-excluded) and a live board in `factory/dashboard.html`. It merges locally only, never pushes.
+
+The verification design follows Anthropic's post on migrating their API to Rust ("verification is the bottleneck"):
+
+- **Gate.** After each build the orchestrator itself runs the `## Verify` commands from `factory/repo.md` and writes `round-N/gate.md`; reviewers only see green branches, and "does it work" never rests on the builder's word.
+- **Red then green.** Every job adds a test that fails on the old code and passes on the branch. Weakened tests and "cheapest match" shortcuts (hard-coded values, test-only branches) are `must` findings; the approver escalates them.
+- **Lessons.** Every agent reads `factory/lessons.md`. `/factory learn` mines past reviews, rework notes and escalations for issues seen in two or more jobs and proposes rules; only your yes adds one.
+- **Holdout.** `/factory holdout` has `factory-holdout-writer` write acceptance scenarios from the product's intent into `~/.claude/factory-holdout/<repo>/`, outside the repo. `factory-holdout-verifier` runs them next to the reviewers and reports only id, title and what a user sees. A per-repo PreToolUse hook (`holdout_fence.mjs`) blocks every other agent from that folder.
+- **Mutation check.** `/factory mutate init` writes planted bugs into `factory/mutations.json`; `/factory mutate` runs `mutate.mjs`, which plants each one, runs the gate, restores the file and writes `factory/mutations-report.md`. Each bug the gate misses becomes a backlog item.
+
+Other commands: `/factory next` (backlog), `/factory approve <id>`, `/factory rework <id> <note>`. The roles are the nine `factory-*` agents. [software-factory](https://github.com/Tihi321/software-factory) is a read-only dashboard over all of this across your repos.
 
 ## Develop
 
